@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Sign in · Safari Academy</title>
+  <link rel="icon" type="image/png" href="/Photos/Logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/pages.css">
+</head>
+<body class="booting">
+  <div data-include="/partials/announcement.html"></div>
+  <div data-include="/partials/header.html"></div>
+  <main>
+    <div class="auth">
+      <aside class="auth-side">
+        <div>
+          <span class="eyebrow" style="color:#f5b83a">Safari Academy · Grade 12</span>
+          <h2>Welcome back to your exam year.</h2>
+          <p class="lead">One passcode a month from the school, one name, and the whole question bank opens up.</p>
+          <ul class="auth-points">
+            <li><i data-icon="check"></i><span>Full-screen timed exams, one subject at a time</span></li>
+            <li><i data-icon="check"></i><span>Every question with the right answer and an explanation</span></li>
+            <li><i data-icon="check"></i><span>Topics to revise after each test</span></li>
+          </ul>
+        </div>
+        <p style="font-size:13px;color:#8ea398">ልጆቻችሁ ልጆቻችን ናቸው! · Your Kids Our Kids</p>
+      </aside>
+
+      <section class="auth-main">
+        <div class="auth-card">
+          <h1>Sign in</h1>
+          <p class="sub">Use your full name and this month's passcode.</p>
+          <form id="signin-form" novalidate autocomplete="off">
+            <div id="ban-msg" class="notice hidden" style="margin-bottom:16px"></div>
+            <div id="fields">
+              <label class="field"><span>Full name</span><input id="name" class="input" autocomplete="name" placeholder="e.g. Abebe Kebede" maxlength="60"></label>
+              <label class="field"><span>Monthly passcode</span><input id="code" type="password" class="input" autocomplete="off" placeholder="Ask the school office"></label>
+              <p id="msg" class="form-msg" role="alert"></p>
+              <button class="btn btn-dark btn-block" type="submit">Sign in</button>
+            </div>
+          </form>
+          <p class="alt">No passcode yet? Ask the school office. · <a href="/index.html">Back home</a></p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <div data-include="/partials/footer.html"></div>
+  <script type="module" src="/js/pages/signin.js"></script>
+</body>
+</html>

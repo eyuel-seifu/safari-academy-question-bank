@@ -1,0 +1,38 @@
+{
+ "_readme": "Template for importing questions. Delete this line and the two example questions, then add your own real ESSLCE questions. Each question needs: subject, question, options (exactly 4, all different) and answer (0-3, or the letter A-D). Optional: topic, year (e.g. 2016), stream (Natural, Social or Both), explanation, id. Import it on the Administrator page (Settings), or on the teacher page (your subject only).",
+ "settings": {
+  "examMinutes": 60
+ },
+ "questions": [
+  {
+   "subject": "Physics",
+   "stream": "Natural",
+   "year": 2016,
+   "topic": "Kinematics",
+   "question": "EXAMPLE: replace this with a real question from the exam. What is the SI unit of velocity?",
+   "options": [
+    "m/s",
+    "m/s^2",
+    "N",
+    "J"
+   ],
+   "answer": 0,
+   "explanation": "Velocity is distance per time, so metres per second."
+  },
+  {
+   "subject": "English",
+   "stream": "Both",
+   "year": 2015,
+   "topic": "Grammar",
+   "question": "EXAMPLE: replace this with a real question. Choose the correct word: She ____ to school every day.",
+   "options": [
+    "go",
+    "goes",
+    "going",
+    "gone"
+   ],
+   "answer": "B",
+   "explanation": "Third person singular takes -es."
+  }
+ ]
+}

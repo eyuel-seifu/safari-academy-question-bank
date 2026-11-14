@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Staff sign in · Safari Academy</title>
+  <link rel="icon" type="image/png" href="/Photos/Logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/pages.css">
+</head>
+<body class="booting">
+  <div data-include="/partials/header.html"></div>
+  <main>
+    <div class="auth" style="min-height:calc(100vh - 70px)">
+      <aside class="auth-side">
+        <div>
+          <span class="eyebrow" style="color:#f5b83a">Staff area</span>
+          <h2>Teachers and administrators.</h2>
+          <p class="lead">Enter your staff password. Teachers go to the question page for their subject. The owner goes to the Administrator page.</p>
+        </div>
+        <p style="font-size:13px;color:#8ea398">Sign-ins are recorded with your name, subject, device and IP address.</p>
+      </aside>
+      <section class="auth-main">
+        <div class="auth-card">
+          <h1>Staff sign in</h1>
+          <p class="sub">One password. We send you to the right page.</p>
+          <form id="staff-form" novalidate autocomplete="off">
+            <div id="ban-msg" class="notice hidden" style="margin-bottom:16px"></div>
+            <div id="fields">
+              <label class="field"><span>Password</span><input id="pw" type="password" class="input" autocomplete="off" placeholder="Staff password"></label>
+              <p id="msg" class="form-msg" role="alert"></p>
+              <button class="btn btn-dark btn-block" type="submit">Continue</button>
+            </div>
+          </form>
+          <p class="alt"><a href="/index.html">Back to the site</a></p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/js/pages/admin.js"></script>
+</body>
+</html>

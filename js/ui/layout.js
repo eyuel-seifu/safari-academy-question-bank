@@ -1,0 +1,47 @@
+/* Shared page shell: loads header/footer partials, wires nav, mobile menu, theme toggle, secret staff shortcut. */
+import { includePartials } from '../core/include.js';
+import { paintIcons } from './icons.js';
+import { initThemeToggle } from './theme.js';
+import { studentSession, signOutStudent, staff } from '../core/auth.js';
+import { withLoading, confirmBox } from './loader.js';
+import { loadBank } from '../core/store.js';
+
+export async function boot({ nav = '', bank = true, staffMode = null } = {}) {
+  document.body.classList.add('booting');
+  await Promise.all([includePartials(), bank ? loadBank() : null]);
+  const me = staffMode ? null : studentSession();
+  document.querySelectorAll('[data-show="public"]').forEach(e => e.classList.toggle('hidden', !!me || !!staffMode));
+  document.querySelectorAll('[data-show="staff"]').forEach(e => e.classList.toggle('hidden', !staffMode));
+  document.querySelectorAll('[data-staff-label]').forEach(e => { e.textContent = staffMode === 'owner' ? 'Administrator' : 'Teacher'; });
+  document.querySelectorAll('[data-show="student"]').forEach(e => e.classList.toggle('hidden', !me));
+  document.querySelectorAll('[data-student-name]').forEach(e => { e.textContent = me ? me.name.split(' ')[0] : ''; });
+  document.querySelectorAll('[data-home]').forEach(a => { a.href = staffMode ? location.pathname : me ? '/me.html' : '/index.html'; });
+  document.querySelectorAll('[data-nav]').forEach(a => { if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page'); });
+
+  const menu = document.getElementById('mobile-menu'), btn = document.getElementById('menu-btn');
+  btn?.addEventListener('click', () => { const o = menu.classList.toggle('open'); btn.setAttribute('aria-expanded', String(o)); });
+
+  document.querySelectorAll('[data-signout]').forEach(b => b.addEventListener('click', async () => {
+    if (!await confirmBox({ title: 'Sign out?', message: 'You will leave your Me area and go back to the home page.', ok: 'Sign out' })) return;
+    await withLoading(async () => signOutStudent(), { title: 'Signing you out', message: 'Clearing this device…' });
+    location.replace('/index.html');
+  }));
+
+  document.querySelectorAll('[data-staff-signout]').forEach(b => b.addEventListener('click', async () => {
+    if (!await confirmBox({ title: 'Sign out?', message: 'You will leave the staff area.', ok: 'Sign out' })) return;
+    await withLoading(async () => staff.signOut(), { title: 'Signing you out', message: 'Closing your staff session…' });
+    location.replace('/index.html');
+  }));
+
+  paintIcons(); initThemeToggle();
+  document.body.classList.remove('booting');
+
+  /* secret staff entrance: Ctrl/Cmd + Shift + A, three times */
+  let taps = [];
+  addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+      e.preventDefault(); const t = Date.now(); taps = taps.filter(x => t - x < 1500); taps.push(t);
+      if (taps.length >= 3) { taps = []; location.href = '/admin.html'; }
+    }
+  });
+}

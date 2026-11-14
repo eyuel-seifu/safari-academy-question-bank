@@ -1,0 +1,54 @@
+<header class="site-header">
+  <div class="container">
+    <div class="bar">
+      <a class="brand" data-home href="/index.html" aria-label="Safari Academy home">
+        <img src="/Photos/Logo.png" alt="" width="36" height="36">
+        <span>Safari Academy<small>Question Bank</small></span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <span class="nav-group" data-show="public" style="display:contents">
+          <a data-nav="home" href="/index.html">Home</a>
+          <a data-nav="bank" href="/question-bank.html">Question bank</a>
+          <a data-nav="how" href="/index.html#how">How it works</a>
+          <a data-nav="anniversary" href="/anniversary.html">20 Years</a>
+          <a data-nav="feedback" href="/feedback.html">Feedback</a>
+        </span>
+        <span class="nav-group hidden" data-show="student" style="display:contents">
+          <a data-nav="me" href="/me.html">Me</a>
+        </span>
+      </nav>
+      <div class="header-actions">
+        <span data-show="public" style="display:contents">
+          <a class="btn btn-text" href="/signin.html">Sign in</a>
+          <a class="btn btn-dark" href="/signin.html">Get started</a>
+        </span>
+        <span class="hidden" data-show="student" style="display:contents">
+          <span class="who">Hi, <b data-student-name></b></span>
+          <button class="btn btn-line btn-sm" data-signout type="button"><i data-icon="logout"></i> Sign out</button>
+        </span>
+        <span class="hidden" data-show="staff" style="display:contents">
+          <span class="chip warn" data-staff-label>Staff</span>
+          <button class="btn btn-line btn-sm" data-staff-signout type="button"><i data-icon="logout"></i> Sign out</button>
+        </span>
+        <button id="menu-btn" class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false"><i data-icon="menu"></i></button>
+      </div>
+    </div>
+    <div id="mobile-menu" class="mobile-menu">
+      <div data-show="public">
+        <a href="/index.html">Home</a>
+        <a href="/question-bank.html">Question bank</a>
+        <a href="/index.html#how">How it works</a>
+        <a href="/anniversary.html">20 Years</a>
+        <a href="/feedback.html">Feedback</a>
+        <div class="m-actions"><a class="btn btn-line" href="/signin.html">Sign in</a><a class="btn btn-dark" href="/signin.html">Get started</a></div>
+      </div>
+      <div class="hidden" data-show="student">
+        <a href="/me.html">Me</a>
+        <div class="m-actions"><button class="btn btn-line" data-signout type="button">Sign out</button></div>
+      </div>
+      <div class="hidden" data-show="staff">
+        <div class="m-actions"><button class="btn btn-line" data-staff-signout type="button">Sign out</button></div>
+      </div>
+    </div>
+  </div>
+</header>

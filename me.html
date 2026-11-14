@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>Me · Safari Academy</title>
+  <link rel="icon" type="image/png" href="/Photos/Logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/home.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="booting">
+  <div data-include="/partials/header.html"></div>
+
+  <main>
+    <div class="container app-body">
+      <!-- 1. choose a stream (first visit) -->
+      <section id="v-stream" class="hidden stream-pick">
+        <span class="eyebrow">Welcome</span>
+        <h1 class="h2" style="margin:8px 0 10px">Which stream are you in?</h1>
+        <p class="muted" style="margin-bottom:28px">Your exams only include the subjects of your stream. You can change it later.</p>
+        <div class="grid g2" id="stream-options"></div>
+      </section>
+
+      <!-- 2. the Me area: sidebar + content -->
+      <section id="v-home" class="hidden shell">
+        <aside class="side">
+          <div>
+            <p class="side-label">Learning</p>
+            <nav class="side-nav" id="tabs" role="tablist" aria-label="Me">
+              <button class="side-link" role="tab" data-tab="home" aria-selected="true" type="button"><i data-icon="home"></i> Home</button>
+              <button class="side-link" role="tab" data-tab="exams" aria-selected="false" type="button"><i data-icon="target"></i> Exams</button>
+              <button class="side-link" role="tab" data-tab="bank" aria-selected="false" type="button"><i data-icon="book"></i> Question bank</button>
+              <button class="side-link" role="tab" data-tab="results" aria-selected="false" type="button"><i data-icon="award"></i> My results</button>
+            </nav>
+          </div>
+          <div class="side-user">
+            <div class="who"><span class="avatar" id="avatar"></span><div><b data-student-fullname></b><small id="stream-chip"></small></div></div>
+            <div class="row"><button class="btn btn-line btn-sm" id="change-stream" type="button">Change stream</button><button class="btn btn-text btn-sm" data-signout type="button">Sign out</button></div>
+          </div>
+        </aside>
+        <div class="content">
+          <div class="page-title"><h1 id="page-h"></h1><p id="page-p"></p></div>
+          <div id="panel"></div>
+        </div>
+      </section>
+
+      <!-- 3. result (normal page, so a low score can turn the whole site red) -->
+      <section id="v-result" class="hidden" style="padding-top:28px"></section>
+    </div>
+  </main>
+
+  <div id="v-exam"></div>
+  <div data-include="/partials/footer.html"></div>
+  <script type="module" src="/js/pages/me.js"></script>
+</body>
+</html>
