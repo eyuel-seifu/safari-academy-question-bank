@@ -7,7 +7,7 @@ import { withLoading } from '../ui/loader.js';
 import { toast } from '../ui/toast.js';
 
 redirectIfStudent();
-await boot({ nav: 'anniversary', bank: false });
+await boot({ nav: 'anniversary' });
 
 const yrs = ANNIV.now - ANNIV.founded;
 document.getElementById('an-range').textContent = `Safari Academy · ${ANNIV.founded} – ${ANNIV.now}`;

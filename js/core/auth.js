@@ -27,5 +27,5 @@ export const staff = {
   setRole: r => sput('sa_role', r),
   teacher: () => sget('sa_teacher'),
   setTeacher: t => sput('sa_teacher', t),
-  signOut() { sdel('sa_role'); sdel('sa_teacher'); }
+  signOut() { sdel('sa_role'); sdel('sa_teacher'); sdel('sa_token'); }
 };

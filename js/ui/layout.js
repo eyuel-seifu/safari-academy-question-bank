@@ -4,7 +4,8 @@ import { paintIcons } from './icons.js';
 import { initThemeToggle } from './theme.js';
 import { studentSession, signOutStudent, staff } from '../core/auth.js';
 import { withLoading, confirmBox } from './loader.js';
-import { loadBank } from '../core/store.js';
+import { loadBank, bank as theBank } from '../core/store.js';
+import { applyPrefs } from '../core/prefs.js';
 
 export async function boot({ nav = '', bank = true, staffMode = null } = {}) {
   document.body.classList.add('booting');
@@ -33,6 +34,14 @@ export async function boot({ nav = '', bank = true, staffMode = null } = {}) {
     location.replace('/index.html');
   }));
 
+  /* owner announcement: shown to everyone (students too) above the header */
+  const an = document.getElementById('announce'), a = theBank.settings.announcement;
+  if (an && a?.on && a.text) {
+    an.classList.remove('hidden'); an.classList.add('custom'); an.dataset.show = '';
+    an.querySelector('[data-an-text]').textContent = a.text;
+    const l = an.querySelector('[data-an-link]'); if (a.link) { l.href = a.link; l.textContent = 'Read more →'; } else l.remove();
+  }
+  applyPrefs();
   paintIcons(); initThemeToggle();
   document.body.classList.remove('booting');
 

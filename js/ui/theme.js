@@ -18,3 +18,9 @@ export function initThemeToggle() {
   });
   setTheme(document.documentElement.getAttribute('data-theme') || 'light');
 }
+
+/** 'light' | 'dark' | 'system'. System forgets the saved choice and follows the device. */
+export function setThemeMode(mode) {
+  if (mode === 'system') { try { localStorage.removeItem('sa_theme'); } catch { /* ignore */ } setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); try { localStorage.removeItem('sa_theme'); } catch { /* ignore */ } }
+  else setTheme(mode);
+}

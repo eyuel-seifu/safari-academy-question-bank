@@ -1,15 +1,18 @@
 /* Exam engine: ONE subject per exam, one timer (minutes set by the owner). Temari-style full-screen exam UI. */
 import { esc, clean, fmtTime, shuffle } from '../core/util.js';
 import { STREAM_LABEL } from '../config.js';
+import { bank } from '../core/store.js';
 
-export function buildExam(pool, { sub, year = null, examMinutes, stream }) {
-  const qs = shuffle(pool.filter(q => q.subject === sub && (!year || q.year === year)));
+export function buildExam(pool, { sub, year = null, examMinutes, stream, maxQuestions = 0, shuffleOptions = false, hideTimer = false }) {
+  let qs = shuffle(pool.filter(q => q.subject === sub && (!year || q.year === year)));
   if (!qs.length) return null;
-  return { sub, year: year || null, qs, ans: {}, marks: {}, struck: {}, i: 0, totalSec: examMinutes * 60, end: null, phase: 'intro', live: true, cross: false, hideTimer: false, navOpen: false, hlOn: false, hl: {}, stream, done: null };
+  if (maxQuestions > 0) qs = qs.slice(0, maxQuestions);
+  if (shuffleOptions) qs = qs.map(q => { const order = shuffle([0, 1, 2, 3]); return { ...q, options: order.map(k => q.options[k]), answer: order.indexOf(q.answer) }; });
+  return { sub, year: year || null, qs, ans: {}, marks: {}, struck: {}, i: 0, totalSec: examMinutes * 60, end: null, phase: 'intro', live: true, cross: false, hideTimer, navOpen: false, hlOn: false, hl: {}, stream, done: null };
 }
 export const beginExam = ex => { ex.phase = 'exam'; ex.end = Date.now() + ex.totalSec * 1000; };
 export const secondsLeft = ex => ex.end ? Math.max(0, Math.round((ex.end - Date.now()) / 1000)) : ex.totalSec;
-export const tierOf = s => s >= 90 ? 'great' : s < 50 ? 'low' : 'ok';
+export const tierOf = s => s >= bank.settings.greatScore ? 'great' : s < bank.settings.lowScore ? 'low' : 'ok';
 
 export function score(ex, name) {
   const tp = {}; let c = 0;
@@ -65,15 +68,16 @@ export function examHtml(ex, name) {
   </div>`;
 }
 
-export function resultHtml(r, ex) {
+export function resultHtml(r, ex, extra = '') {
   const tier = tierOf(r.score);
   const banner = tier === 'great'
-    ? `<div class="res-banner great"><p class="eyebrow">Congratulations!</p><h2>You scored ${r.score}. Outstanding!</h2><p>That is above 90 in ${esc(r.sub)}. Safari Academy is proud of you.</p><button class="btn btn-accent" data-act="fireworks" type="button">Celebrate again</button></div>`
+    ? `<div class="res-banner great"><p class="eyebrow">Congratulations!</p><h2>You scored ${r.score}. Outstanding!</h2><p>That is ${bank.settings.greatScore} or above in ${esc(r.sub)}. Safari Academy is proud of you.</p><button class="btn btn-accent" data-act="fireworks" type="button">Celebrate again</button></div>`
     : tier === 'low'
     ? `<div class="res-banner low"><p class="eyebrow">Don't give up</p><h2>This one was tough.</h2><p>You scored ${r.score}. Look at the topics below, read the right answers in the review, then try again. You will do better.</p><button class="btn btn-brand" data-act="retake" type="button">Try again</button></div>`
     : '';
   return `<div class="exam res res-${tier}">
     ${banner}
+    ${extra}
     <div class="card" style="margin-bottom:14px">
       <p class="muted" style="font-weight:600">${esc(r.sub)}${r.year ? ' · ' + esc(r.year) + ' entrance exam' : ''}</p>
       <div class="big-score" style="color:var(--brand);margin:8px 0">${r.score}<small> / ${r.out}</small></div>
@@ -81,7 +85,7 @@ export function resultHtml(r, ex) {
       ${Object.entries(r.topics || {}).map(([k, v]) => { const [a, b] = v.split('/'); return `<div style="margin-bottom:12px"><div class="row between" style="font-size:14px;font-weight:600"><span>${esc(k)}</span><span>${v}</span></div><div class="meter"><i style="width:${a / b * 100}%"></i></div></div>`; }).join('')}
       ${r.weak.length ? `<p style="margin-top:16px;font-size:14px"><b>Topics to revise:</b> ${r.weak.map(esc).join(', ')}</p>` : ''}
     </div>
-    <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:14px">Review</h3>${ex.qs.map(q => { const a = ex.ans[q.id], ok = a === q.answer; return `<div style="margin-bottom:14px;font-size:14.5px"><b style="color:${ok ? 'var(--ok)' : 'var(--danger)'}">${ok ? 'Correct' : a == null ? 'Skipped' : 'Wrong'}</b> ${clean(q.question)}<br><span class="muted" style="font-size:13px">Your answer: ${a == null ? 'none' : clean(q.options[a])}${ok ? '' : ' · Correct: ' + clean(q.options[q.answer])}</span>${q.explanation ? `<br><span class="muted" style="font-size:13px">${clean(q.explanation)}</span>` : ''}</div>`; }).join('')}</div>
+    <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:14px">Review</h3>${ex.qs.map(q => { const a = ex.ans[q.id], ok = a === q.answer; return `<div style="margin-bottom:14px;font-size:14.5px"><b style="color:${ok ? 'var(--ok)' : 'var(--danger)'}">${ok ? 'Correct' : a == null ? 'Skipped' : 'Wrong'}</b> ${clean(q.question)}<br><span class="muted" style="font-size:13px">Your answer: ${a == null ? 'none' : clean(q.options[a])}${ok ? '' : ' · Correct: ' + clean(q.options[q.answer])}</span>${q.explanation && bank.settings.showExplanations ? `<br><span class="muted" style="font-size:13px">${clean(q.explanation)}</span>` : ''}</div>`; }).join('')}</div>
     <div class="row">${tier === 'low' ? '' : '<button class="btn btn-brand" type="button" data-act="retake">Try again</button>'}<button class="btn btn-line" type="button" data-act="back">Other exams</button><button class="btn btn-line" type="button" data-act="scores">My results</button></div>
   </div>`;
 }

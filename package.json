@@ -1,0 +1,7 @@
+{
+  "name": "safari-academy",
+  "private": true,
+  "version": "5.0.0",
+  "engines": { "node": ">=18" },
+  "scripts": { "dev": "SESSION_SECRET=dev-secret-change-me-please DEV_MEMORY=1 DEV_FILE=./dev-data.json node dev-server.js" }
+}

@@ -1,6 +1,8 @@
 import { boot } from '../ui/layout.js';
 import { staff } from '../core/auth.js';
-import { bank, allSubjects, requests, teacherLog, parseQuestionFile } from '../core/store.js';
+import { bank, allSubjects, requests, teacherLog, parseQuestionFile, syncState, watchState, watchBank } from '../core/store.js';
+import { isRemote, remoteOn, call, setToken, token } from '../core/api.js';
+await remoteOn();
 import { deviceName, publicIp } from '../core/device.js';
 import { esc, clean, delegate, fmtDate, $ } from '../core/util.js';
 import { withLoading, confirmBox } from '../ui/loader.js';
@@ -9,7 +11,7 @@ import { icon } from '../ui/icons.js';
 import { qCard } from '../features/questions.js';
 import { questionFormHtml, readQuestionForm } from '../features/question-form.js';
 
-if (staff.role() !== 'teacher') { location.replace('/admin.html'); await new Promise(() => {}); }
+if (staff.role() !== 'teacher' || (isRemote() && !token())) { location.replace('/admin.html'); await new Promise(() => {}); }
 await boot({ nav: '', staffMode: 'teacher' });
 const app = $('#app');
 let tab = 'add', editing = null;
@@ -32,7 +34,9 @@ function askProfile() {
     if (name.length < 3) return void ($('#t-msg').textContent = 'Enter your full name.');
     if (!subject) return void ($('#t-msg').textContent = 'Choose your subject.');
     const t = await withLoading(async () => {
-      const device = deviceName(), ip = await publicIp();
+      const device = deviceName();
+      if (isRemote()) { const r = await call('teacher/profile', { name, subject, device }); setToken(r.token); await syncState(); return { name, subject, logId: r.logId }; }
+      const ip = await publicIp();
       const log = teacherLog.add({ name, subject, ip, device: device.label, screen: device.screen, tz: device.tz, ua: device.ua });
       return { name, subject, logId: log.id };
     }, { title: 'Signing you in', message: 'Recording your sign-in and opening your subject…', min: 1500 });
@@ -107,9 +111,9 @@ delegate(app, 'click', '[data-del]', async (e, b) => {
 const STATUS = { pending: ['warn', 'Requested'], approved: ['brand', 'Approved'], rejected: ['bad', 'Rejected'], withdrawn: ['', 'Withdrawn'] };
 function requestsHtml() {
   const rs = myRequests().slice().reverse();
-  return `<div class="row between" style="margin-bottom:14px"><p class="muted">Requests wait here until the administrator verifies them.</p><div class="row"><button class="btn btn-brand btn-sm" id="send-file" type="button">${icon('download')} Download for administrator</button><button class="btn btn-line btn-sm" id="clear-done" type="button">Clear finished</button></div></div>
+  return `<div class="row between" style="margin-bottom:14px"><p class="muted">Requests wait here until the administrator verifies them.</p><div class="row">${isRemote() ? '' : `<button class="btn btn-brand btn-sm" id="send-file" type="button">${icon('download')} Download for administrator</button>`}<button class="btn btn-line btn-sm" id="clear-done" type="button">Clear finished</button></div></div>
   <div class="card">${rs.map(r => `<div class="list-row"><div style="min-width:0"><div class="t">${r.type === 'add' ? 'Add' : r.type === 'edit' ? 'Edit' : 'Delete'} · ${clean((r.question || r.before).question).slice(0, 90)}</div><div class="s">${fmtDate(r.at)}</div></div><div class="row"><span class="chip ${STATUS[r.status][0]}">${STATUS[r.status][1]}</span>${r.status === 'pending' ? `<button class="btn btn-line btn-sm" data-withdraw="${r.id}" type="button">Withdraw</button>` : ''}</div></div>`).join('') || '<p class="muted">No requests yet.</p>'}</div>
-  <p class="muted" style="font-size:13px;margin-top:12px">This site has no server, so requests live in this browser. Download the file and send it to the administrator, who imports it on their Administrator page.</p>`;
+  <p class="muted" style="font-size:13px;margin-top:12px">${isRemote() ? 'Requests are sent to the administrator instantly and this list updates by itself when they decide.' : 'This site has no server, so requests live in this browser. Download the file and send it to the administrator, who imports it on their Administrator page.'}</p>`;
 }
 delegate(app, 'click', '[data-withdraw]', (e, b) => { requests.patch(b.dataset.withdraw, { status: 'withdrawn' }); dashboard2('requests'); });
 delegate(app, 'click', '#clear-done', async () => { await withLoading(async () => requests.save(requests.all().filter(r => r.status === 'pending' || r.teacher?.name !== me().name)), { title: 'Clearing', message: '', min: 600 }); dashboard2('requests'); });
@@ -122,7 +126,10 @@ delegate(app, 'click', '#send-file', async () => {
   toast('File downloaded. Send it to the administrator.', 'success');
 });
 
+if (me()) await syncState().catch(() => {});
 me() ? dashboard() : askProfile();
+watchState(() => { if (me() && tab !== 'add') dashboard2(tab); });
+watchBank(() => { if (me() && tab !== 'add') dashboard2(tab); });
 
 /* Bulk add from a JSON file: every question becomes a request, only for this teacher's subject. */
 delegate(app, 'click', '#t-tpl', async () => {

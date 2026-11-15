@@ -8,7 +8,7 @@ import { withLoading } from '../ui/loader.js';
 import { toast } from '../ui/toast.js';
 
 redirectIfStudent();
-await boot({ nav: '', bank: false });
+await boot({ nav: '' });
 
 const form = document.getElementById('signin-form'), msg = document.getElementById('msg');
 function showBan() {

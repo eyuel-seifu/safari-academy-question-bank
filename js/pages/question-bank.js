@@ -1,6 +1,6 @@
 import { boot } from '../ui/layout.js';
 import { redirectIfStudent } from '../core/auth.js';
-import { bank } from '../core/store.js';
+import { bank, watchBank } from '../core/store.js';
 import { PREVIEW_PER_SUBJECT } from '../config.js';
 import { subjectsOf, qCard } from '../features/questions.js';
 import { esc, delegate } from '../core/util.js';
@@ -8,7 +8,7 @@ import { esc, delegate } from '../core/util.js';
 redirectIfStudent();
 await boot({ nav: 'bank' });
 
-const all = bank.questions, subjects = subjectsOf(all);
+let all = bank.questions, subjects = subjectsOf(all);
 let cur = new URLSearchParams(location.search).get('subject');
 if (!subjects.includes(cur)) cur = 'All';
 
@@ -24,3 +24,4 @@ function render() {
 }
 delegate(document, 'click', '#bank-chips [data-s]', (e, b) => { cur = b.dataset.s; history.replaceState(null, '', cur === 'All' ? location.pathname : `?subject=${encodeURIComponent(cur)}`); render(); });
 render();
+watchBank(() => { all = bank.questions; subjects = subjectsOf(all); if (!subjects.includes(cur)) cur = 'All'; render(); });

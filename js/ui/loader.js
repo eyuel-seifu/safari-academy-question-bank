@@ -1,6 +1,7 @@
 /* Loading modal + confirm modal. Actions never happen instantly: they show a short loading step first. */
 import { MIN_LOAD_MS } from '../config.js';
 import { sleep, esc } from '../core/util.js';
+import { settled } from '../core/api.js';
 
 let backdrop;
 function make(html, extra = '') {
@@ -17,7 +18,7 @@ export async function withLoading(fn, { title = 'Please wait', message = 'Workin
   const bar = b.querySelector('.progress i');
   bar.style.transition = `width ${min}ms ease-out`; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = '92%'; }));
   const t0 = Date.now(); let res, err;
-  try { res = await fn(); } catch (e) { err = e; }
+  try { res = await fn(); await settled(); } catch (e) { err = e; }
   const wait = min - (Date.now() - t0); if (wait > 0) await sleep(wait);
   bar.style.transition = 'width .15s'; bar.style.width = '100%'; await sleep(160);
   hide(); await sleep(220);
@@ -40,5 +41,15 @@ export function choiceBox({ title, message = '', choices, cancel = 'Cancel' }) {
     const done = v => { hide(); resolve(v); };
     b.querySelectorAll('[data-i]').forEach(btn => btn.addEventListener('click', () => done(choices[+btn.dataset.i].value), { once: true }));
     b.querySelector('[data-cancel]').addEventListener('click', () => done(null), { once: true });
+  });
+}
+
+/** Popup with a text box (for notes, etc.). Resolves with the text, or null if cancelled. */
+export function inputBox({ title, message = '', value = '', placeholder = '', ok = 'Save', multiline = true, maxLength = 500 }) {
+  return new Promise(resolve => {
+    const field = multiline ? `<textarea class="textarea" rows="4" maxlength="${maxLength}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>` : `<input class="input" maxlength="${maxLength}" value="${esc(value)}" placeholder="${esc(placeholder)}">`;
+    const b = make(`<h3>${esc(title)}</h3><p>${esc(message)}</p><div style="margin-top:14px">${field}</div><div class="row"><button class="btn btn-line btn-sm" data-r="0" type="button">Cancel</button><button class="btn btn-brand btn-sm" data-r="1" type="button">${esc(ok)}</button></div>`, 'confirm');
+    const el = b.querySelector('textarea,input'); el.focus();
+    b.querySelectorAll('[data-r]').forEach(btn => btn.addEventListener('click', () => { hide(); resolve(btn.dataset.r === '1' ? el.value.trim() : null); }, { once: true }));
   });
 }

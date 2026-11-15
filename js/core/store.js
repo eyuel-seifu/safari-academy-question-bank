@@ -2,6 +2,9 @@
    To move to a real server later, only this file needs to change. */
 import { get, put, del } from './storage.js';
 import { DEFAULT_EXAM_MINUTES, STREAMS } from '../config.js';
+import { sget } from './storage.js';
+import { remoteOn, isRemote, call, track, every, token } from './api.js';
+const role = () => sget('sa_role');
 
 export const normStream = v => /natural/i.test(v) ? 'Natural' : /social/i.test(v) ? 'Social' : 'Both';
 
@@ -9,22 +12,59 @@ export const sane = a => (Array.isArray(a) ? a : []).filter(q => q && typeof q.q
   .map(q => ({ id: q.id ?? Date.now() + Math.random(), subject: q.subject.slice(0, 60), year: Number.isInteger(+q.year) && +q.year >= 1990 && +q.year <= 2100 ? +q.year : '', stream: normStream(q.stream), grade: 'Grade 12', topic: q.topic.slice(0, 80), question: q.question.slice(0, 1000), options: q.options.map(o => o.slice(0, 300)), answer: q.answer, explanation: String(q.explanation || '').slice(0, 1500) }));
 
 const minutes = v => Math.min(600, Math.max(5, Math.round(+v) || DEFAULT_EXAM_MINUTES));
+const clampN = (v, lo, hi, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
-export const bank = { questions: [], settings: { examMinutes: DEFAULT_EXAM_MINUTES } };
+/* Rules the owner sets. They are published inside questions.json, so every student gets them. */
+export const DEFAULT_SETTINGS = { examMinutes: DEFAULT_EXAM_MINUTES, subjectMinutes: {}, maxQuestions: 0, greatScore: 90, lowScore: 50, showExplanations: true, shuffleOptions: false, maintenance: false, announcement: { on: false, text: '', link: '' } };
+export function normSettings(s = {}) {
+  s = s && typeof s === 'object' ? s : {};
+  const sm = {}; Object.entries(s.subjectMinutes || {}).forEach(([k, v]) => { const n = Math.round(+v); if (k && n >= 5 && n <= 600) sm[String(k).slice(0, 60)] = n; });
+  const great = clampN(s.greatScore, 51, 100, 90), low = clampN(s.lowScore, 1, great - 1, 50);
+  const a = s.announcement || {};
+  return { examMinutes: minutes(s.examMinutes), subjectMinutes: sm, maxQuestions: clampN(s.maxQuestions, 0, 500, 0), greatScore: great, lowScore: low,
+    showExplanations: s.showExplanations !== false, shuffleOptions: !!s.shuffleOptions, maintenance: !!s.maintenance,
+    announcement: { on: !!a.on && !!String(a.text || '').trim(), text: String(a.text || '').slice(0, 200), link: /^(\/|https:\/\/)/.test(String(a.link || '')) ? String(a.link).slice(0, 300) : '' } };
+}
+export const minutesFor = sub => bank.settings.subjectMinutes?.[sub] || bank.settings.examMinutes;
+
+export const bank = { questions: [], settings: normSettings({}), rev: 0 };
 
 /* ---- question bank ---- */
-export async function loadBank() {
-  const local = get('sa_db');
-  if (local) { bank.settings = { examMinutes: minutes(local.settings?.examMinutes) }; bank.questions = sane(local.questions); return bank; }
-  try {
-    const d = await (await fetch('/questions.json', { cache: 'no-cache' })).json();
-    bank.settings = { examMinutes: minutes(d.settings?.examMinutes) }; bank.questions = sane(d.questions);
-  } catch { /* offline: empty bank */ }
-  return bank;
+async function publishedFile() {
+  try { const d = await (await fetch('/questions.json', { cache: 'no-cache' })).json(); bank.settings = normSettings(d.settings); bank.questions = sane(d.questions); } catch { /* offline: empty bank */ }
 }
-export const saveBank = () => put('sa_db', { settings: bank.settings, questions: bank.questions });
+function applyRemote(d) { bank.rev = d.rev; if (d.rev > 0) { bank.settings = normSettings(d.settings || {}); bank.questions = sane(d.questions); return true; } return false; }
+export async function loadBank() {
+  if (await remoteOn()) {
+    try { const d = await call('bank'); if (!applyRemote(d)) await publishedFile(); return bank; } catch { /* fall through to the published file */ }
+    await publishedFile(); return bank;
+  }
+  const local = get('sa_db');
+  if (local) { bank.settings = normSettings(local.settings); bank.questions = sane(local.questions); return bank; }
+  await publishedFile(); return bank;
+}
+/** Students and teachers: pick up the owner's changes while the page is open. cb() runs when something changed. */
+export function watchBank(cb, ms = 12000) {
+  if (!isRemote()) return;
+  every(ms, async () => { const d = await call('bank/' + bank.rev); if (!d.same && applyRemote(d)) cb(); });
+}
+/** Staff: pull requests / logs from the server into the local copy. Returns true if anything changed. */
+export async function syncState() {
+  if (!isRemote() || !token()) return false;
+  const d = await call(role() === 'owner' ? 'owner/state' : 'teacher/state');
+  const before = JSON.stringify([get(RK, []), get(LK, []), get('sa_activity', [])]);
+  put(RK, d.requests || []); if (d.tlog) put(LK, d.tlog); if (d.activity) put('sa_activity', d.activity);
+  return before !== JSON.stringify([get(RK, []), get(LK, []), get('sa_activity', [])]);
+}
+export function watchState(cb, ms = 8000) { if (isRemote()) every(ms, async () => { if (await syncState()) cb(); }); }
+export const saveBank = () => {
+  if (isRemote()) { if (role() === 'owner') track(call('owner/bank', { settings: bank.settings, questions: bank.questions }).then(r => { bank.rev = r.rev; })); return; }
+  put('sa_db', { settings: bank.settings, questions: bank.questions });
+};
 export const resetBankToPublished = () => del('sa_db');
+/* With a server, "reload" simply re-reads what the server holds. */
 export const setExamMinutes = m => { bank.settings.examMinutes = minutes(m); saveBank(); return bank.settings.examMinutes; };
+export const setSettings = patch => { bank.settings = normSettings({ ...bank.settings, ...patch }); saveBank(); return bank.settings; };
 export const allSubjects = () => [...new Set([...STREAMS.Natural, ...STREAMS.Social, ...bank.questions.map(q => q.subject)])];
 /* ---- reading a questions file (owner import, teacher import). Never throws: returns what worked and what did not. ---- */
 const LETTERS = { a: 0, b: 1, c: 2, d: 3 };
@@ -33,7 +73,7 @@ export function parseQuestionFile(text) {
   let d; try { d = JSON.parse(text); } catch (e) { out.errors.push('This is not valid JSON: ' + e.message); return out; }
   const list = Array.isArray(d) ? d : d?.questions;
   if (!Array.isArray(list)) { out.errors.push('Expected a "questions" list (see questions.template.json).'); return out; }
-  if (!Array.isArray(d) && d.settings && d.settings.examMinutes != null) out.settings = { examMinutes: minutes(d.settings.examMinutes) };
+  if (!Array.isArray(d) && d.settings && typeof d.settings === 'object') out.settings = normSettings({ ...bank.settings, ...d.settings });
   const seen = new Set();
   list.forEach((raw, i) => {
     const n = '#' + (i + 1), q = raw || {};
@@ -75,9 +115,20 @@ export const exportBankJson = () => JSON.stringify({ settings: bank.settings, qu
 const RK = 'sa_requests', LK = 'sa_teacher_log';
 export const requests = {
   all: () => get(RK, []),
-  save: a => put(RK, a),
-  add(r) { const a = this.all(); const full = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), status: 'pending', ...r }; a.push(full); this.save(a); return full; },
-  patch(id, p) { this.save(this.all().map(r => r.id === id ? { ...r, ...p } : r)); },
+  save(a) {
+    if (isRemote()) { const keep = new Set(a.map(r => r.id)), gone = this.all().filter(r => !keep.has(r.id)).map(r => r.id);
+      if (gone.length) track(call(role() === 'owner' ? 'owner/requests-remove' : 'teacher/clear-done', { ids: gone })); }
+    put(RK, a);
+  },
+  add(r) {
+    const a = this.all(); const full = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), status: 'pending', ...r }; a.push(full); put(RK, a);
+    if (isRemote()) track(call('teacher/request', { request: full }).catch(async e => { put(RK, this.all().filter(x => x.id !== full.id)); throw e; }));
+    return full;
+  },
+  patch(id, p) {
+    put(RK, this.all().map(r => r.id === id ? { ...r, ...p } : r));
+    if (isRemote()) track(call(role() === 'owner' ? 'owner/request-patch' : 'teacher/withdraw', { id, patch: p }));
+  },
   pending: () => requests.all().filter(r => r.status === 'pending'),
   pendingFor: qid => requests.all().find(r => r.status === 'pending' && r.qid === qid),
   /* Owner approves: applies the change to the live bank. */
@@ -105,6 +156,25 @@ export const requests = {
 export const teacherLog = {
   all: () => get(LK, []),
   save: a => put(LK, a.slice(-500)),
-  add(e) { const a = this.all(); const full = { id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), ...e }; a.push(full); this.save(a); return full; },
-  clear() { del(LK); }
+  add(e) {
+    if (isRemote()) return { id: 'server' };   /* the server records the sign-in itself, with the real IP */
+    const a = this.all(); const full = { id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), ...e }; a.push(full); this.save(a); return full; },
+  clear() { del(LK); if (isRemote()) track(call('owner/clear', { what: 'tlog' })); }
 };
+
+/* ---- owner activity log (what the administrator did, and when) ---- */
+export const activity = {
+  all: () => get('sa_activity', []),
+  add(text) { if (isRemote()) track(call('owner/activity', { text })); const a = this.all(); a.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), at: Date.now(), text }); put('sa_activity', a.slice(-300)); },
+  clear: () => { del('sa_activity'); if (isRemote()) track(call('owner/clear', { what: 'activity' })); }
+};
+
+/* ---- full backup / restore (bank, rules, requests, teacher log, activity) ---- */
+export const backupJson = () => JSON.stringify({ kind: 'safari-backup', version: 1, at: new Date().toISOString(), settings: bank.settings, questions: bank.questions, requests: requests.all(), teacherLog: teacherLog.all(), activity: activity.all() }, null, 1);
+export function restoreBackup(text) {
+  const d = JSON.parse(text); if (d.kind !== 'safari-backup' || !Array.isArray(d.questions)) throw new Error('bad backup');
+  bank.settings = normSettings(d.settings); bank.questions = sane(d.questions); saveBank();
+  put(RK, Array.isArray(d.requests) ? d.requests : []); put(LK, Array.isArray(d.teacherLog) ? d.teacherLog.slice(-500) : []); put('sa_activity', Array.isArray(d.activity) ? d.activity : []);
+  if (isRemote()) track(call('owner/restore', { settings: bank.settings, questions: bank.questions, requests: requests.all(), tlog: teacherLog.all(), activity: activity.all() }));
+  return { questions: bank.questions.length, requests: requests.all().length };
+}

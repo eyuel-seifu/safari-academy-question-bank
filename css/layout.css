@@ -50,3 +50,12 @@
 
 /* full-bleed auth pages: no cream strip between the page and the footer */
 body:has(.auth) .site-footer { margin-top: 0; }
+
+.announce.custom { background: var(--brand); color: var(--brand-ink); }
+.announce.custom a { color: inherit; text-decoration: underline; }
+
+@media (max-width: 520px) {
+  .header-actions [data-staff-label] { display: none; }
+  .brand small { display: none; }
+  .site-header .bar { gap: 8px; }
+}
