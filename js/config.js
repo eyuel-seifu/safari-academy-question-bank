@@ -22,6 +22,8 @@ export const PREVIEW_PER_SUBJECT = 5;    // public question bank shows this many
 export const MIN_LOAD_MS = 1100;   // minimum time the loading modal stays up (nothing happens "too quick")
 
 // Ethiopian national exam streams
+/* How many questions one real ESSLCE paper has. A student's exam uses this many (random pick), scored out of 100. The administrator can change it per subject. */
+export const STANDARD_Q = { English: 100, Mathematics: 60, Aptitude: 60, Biology: 100, Chemistry: 80, Physics: 50, Geography: 100, History: 100, Economics: 80 };
 export const STREAMS = {
   Natural: ['Mathematics', 'Aptitude', 'English', 'Biology', 'Physics', 'Chemistry'],
   Social: ['English', 'Aptitude', 'Geography', 'History', 'Economics', 'Mathematics']

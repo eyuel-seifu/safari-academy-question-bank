@@ -1,7 +1,7 @@
 /* One serverless function for the whole API. vercel.json rewrites /api/* to /api/index?r=<path>. */
 const L = require('./_lib');
 
-const K = { bank: 'sa:bank', req: 'sa:req', log: 'sa:tlog', act: 'sa:act' };
+const K = { bank: 'sa:bank', req: 'sa:req', log: 'sa:tlog', act: 'sa:act', slog: 'sa:slog' };
 const rid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const own = (r, t) => r.teacher && r.teacher.name === t.name && r.teacher.subject === t.subject;
 
@@ -35,6 +35,18 @@ module.exports = async function handler(req, res) {
 
     const body = method === 'POST' ? await readBody(req) : {};
 
+    /* ---- students: sign-ins and exam results are recorded for the administrator (no password needed to write; rate-limited) ---- */
+    if (a === 'student' && b === 'log' && method === 'POST') {
+      const ip = L.ipOf(req);
+      if ((await L.bump('sa:sl:' + ip, 60)) > 40) throw L.fail(429, 'Slow down.');
+      const d = body.device || {}, kind = body.kind === 'exam' ? 'exam' : 'signin', name = L.str(body.name, 60);
+      if (name.length < 3) throw L.fail(400, 'Missing name.');
+      const e = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), kind, name, ip, device: L.str(d.label, 80), screen: L.str(d.screen, 20), tz: L.str(d.tz, 60) };
+      if (kind === 'exam') { const n = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v) || 0)); Object.assign(e, { subject: L.str(body.subject, 60), year: n(body.year, 0, 2100) || '', score: n(body.score, 0, 100), correct: n(body.correct, 0, 500), total: n(body.total, 0, 500) }); }
+      const all = await L.getJ(K.slog, []); all.push(e); await L.setJ(K.slog, all.slice(-1500));
+      return L.send(res, 200, { ok: true });
+    }
+
     /* ---- sign in (checked on the server; wrong passwords lock the IP for 100 hours) ---- */
     if (a === 'login' && method === 'POST') {
       const ip = L.ipOf(req), key = 'sa:fail:' + ip;
@@ -49,7 +61,7 @@ module.exports = async function handler(req, res) {
     /* ================= owner ================= */
     if (a === 'owner') {
       need(req, 'owner');
-      if (b === 'state') return L.send(res, 200, { requests: await L.getJ(K.req, []), tlog: await L.getJ(K.log, []), activity: await L.getJ(K.act, []) });
+      if (b === 'state') return L.send(res, 200, { requests: await L.getJ(K.req, []), tlog: await L.getJ(K.log, []), activity: await L.getJ(K.act, []), slog: await L.getJ(K.slog, []) });
       if (b === 'bank' && method === 'POST') {
         const qs = (Array.isArray(body.questions) ? body.questions : []).map(q => { const x = L.cleanQuestion(q); return x && { ...x, id: q.id }; }).filter(Boolean);
         const old = await L.getJ(K.bank, { rev: 0 });
@@ -66,7 +78,7 @@ module.exports = async function handler(req, res) {
         const ids = new Set(Array.isArray(body.ids) ? body.ids : []); await L.setJ(K.req, (await L.getJ(K.req, [])).filter(r => !ids.has(r.id))); return L.send(res, 200, { ok: true });
       }
       if (b === 'clear' && method === 'POST') {
-        if (body.what === 'tlog') await L.setJ(K.log, []); else if (body.what === 'activity') await L.setJ(K.act, []); else if (body.what === 'lockouts') { for (const ip of await L.getJ('sa:failips', [])) await L.drop('sa:fail:' + ip); await L.setJ('sa:failips', []); } else throw L.fail(400, 'Unknown list.');
+        if (body.what === 'tlog') await L.setJ(K.log, []); else if (body.what === 'activity') await L.setJ(K.act, []); else if (body.what === 'slog') await L.setJ(K.slog, []); else if (body.what === 'lockouts') { for (const ip of await L.getJ('sa:failips', [])) await L.drop('sa:fail:' + ip); await L.setJ('sa:failips', []); } else throw L.fail(400, 'Unknown list.');
         return L.send(res, 200, { ok: true });
       }
       if (b === 'activity' && method === 'POST') {

@@ -1,6 +1,7 @@
 import { boot } from '../ui/layout.js';
 import { requireStudent, studentSession, getStream, setStream } from '../core/auth.js';
-import { bank, minutesFor, watchBank } from '../core/store.js';
+import { bank, minutesFor, watchBank, questionsFor, studentLog } from '../core/store.js';
+import { deviceName } from '../core/device.js';
 import { prefs, setPrefs, resetPrefs, COLORS, HL_COLORS, AVATARS } from '../core/prefs.js';
 import { setThemeMode } from '../ui/theme.js';
 import { STREAMS, STREAM_LABEL } from '../config.js';
@@ -91,7 +92,7 @@ function featured() {
   const { tried, untried, subs } = weakest(), pick = untried || tried || subs[0];
   if (!pick) return '';
   const n = visible().filter(q => q.subject === pick.s).length;
-  return `<div class="card exam-feature" style="margin-bottom:22px"><div class="row between"><span class="eyebrow">${untried ? 'Recommended exam' : 'Worth another go'}</span><span class="pill-meta">${qn(n)} · ${mf(pick.s)} min</span></div>
+  return `<div class="card exam-feature" style="margin-bottom:22px"><div class="row between"><span class="eyebrow">${untried ? 'Recommended exam' : 'Worth another go'}</span><span class="pill-meta">${qn(cap(n, pick.s))} · ${mf(pick.s)} min</span></div>
     <div class="row" style="margin:16px 0 12px;gap:16px"><span class="badge">${esc(ini(pick.s))}</span><h2 style="font-family:var(--font);font-size:1.8rem;font-weight:700;letter-spacing:-.03em">${esc(pick.s)}</h2></div>
     <p class="row" style="gap:8px;font-weight:600">${icon('timer')} ${mf(pick.s)} minutes on one clock</p>
     <p class="muted" style="margin:6px 0 18px">Choose a year, then press Start my exam. The clock starts then, and you get no answers until you submit.</p>
@@ -120,17 +121,17 @@ function examsView() {
   return `${paused() ? PAUSED() : ''}${featured()}
   <div class="card" style="margin-bottom:22px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between"><div><h3>Shuffled exam</h3><p>A random mix of questions from every year, for the subject you choose.</p></div><button class="btn btn-dark" data-shuffle type="button" ${paused() ? 'disabled' : ''}>${icon('refresh')} Shuffled exam</button></div>
   <h2 style="font-family:var(--font);font-size:1.1rem;font-weight:700;margin-bottom:12px">All subjects <span class="muted" style="font-weight:500;font-size:13px">· ${STREAM_LABEL[stream()]}</span></h2>
-  <div class="grid g2">${ss.map(s => { const n = visible().filter(q => q.subject === s).length, b = bestOf(s); return `<div class="subj-card"><span class="badge">${esc(ini(s))}</span><div class="info"><b>${esc(s)}</b><span>${qn(n)} · ${mf(s)} min${b >= 0 ? ` · best ${b}/100` : ''}</span></div><button class="btn btn-text btn-sm pin ${pins.includes(s) ? 'on' : ''}" data-pin="${esc(s)}" type="button" title="Pin this subject to the top" aria-pressed="${pins.includes(s)}">${icon('pin')}</button><button class="btn btn-line btn-sm" data-start="${esc(s)}" type="button" ${paused() ? 'disabled' : ''}>Start</button></div>`; }).join('')}
+  <div class="grid g2">${ss.map(s => { const n = visible().filter(q => q.subject === s).length, b = bestOf(s); return `<div class="subj-card"><span class="badge">${esc(ini(s))}</span><div class="info"><b>${esc(s)}</b><span>${qn(cap(n, s))} · ${mf(s)} min${b >= 0 ? ` · best ${b}/100` : ''}</span></div><button class="btn btn-text btn-sm pin ${pins.includes(s) ? 'on' : ''}" data-pin="${esc(s)}" type="button" title="Pin this subject to the top" aria-pressed="${pins.includes(s)}">${icon('pin')}</button><button class="btn btn-line btn-sm" data-start="${esc(s)}" type="button" ${paused() ? 'disabled' : ''}>Start</button></div>`; }).join('')}
   ${STREAMS[stream()].filter(s => !ss.includes(s)).map(s => `<div class="subj-card" style="opacity:.7"><span class="badge">${esc(ini(s))}</span><div class="info"><b>${esc(s)}</b><span>No questions right now</span></div><button class="btn btn-line btn-sm" disabled type="button">Start</button></div>`).join('')}</div>`;
 }
 delegate(document, 'click', '[data-start]', (e, b) => { if (!ex) pickAndStart(b.dataset.start); });
 delegate(document, 'click', '[data-shuffle]', async () => {
   if (ex) return;
   const subs = subjectsOf(visible(), stream());
-  const v = await choiceBox({ title: 'Shuffled exam', message: 'Which subject? You get a random mix from every year.', choices: subs.map(s => ({ label: s, sub: qn(visible().filter(q => q.subject === s).length), value: s })) });
+  const v = await choiceBox({ title: 'Shuffled exam', message: 'Which subject? You get a random mix from every year.', choices: subs.map(s => ({ label: s, sub: qn(cap(visible().filter(q => q.subject === s).length, s)), value: s })) });
   if (v) startExam(v, 'all');
 });
-function cap(n) { const m = bank.settings.maxQuestions; return m ? Math.min(n, m) : n; };
+function cap(n, sub) { const m = questionsFor(sub); return m ? Math.min(n, m) : n; }
 /** Ask which entrance-exam year to sit (or a shuffled mix), then start. */
 async function pickAndStart(sub) {
   const pool = visible().filter(q => q.subject === sub);
@@ -138,9 +139,9 @@ async function pickAndStart(sub) {
   const ys = [...new Set(pool.map(q => q.year).filter(Boolean))].sort((a, b) => b - a), none = pool.filter(q => !q.year).length;
   if (!ys.length) return startExam(sub, 'all');
   const v = await choiceBox({ title: `${sub}: choose a year`, message: 'Pick the entrance exam year to practice, or take a shuffled mix of every year.', choices: [
-    { label: 'Shuffled · every year', sub: qn(cap(pool.length)), value: 'all', accent: true },
-    ...ys.map(y => ({ label: `${y} entrance exam`, sub: qn(cap(pool.filter(q => q.year === y).length)), value: y })),
-    ...(none ? [{ label: 'Other questions (no year)', sub: qn(cap(none)), value: 'none' }] : [])] });
+    { label: 'Shuffled · every year', sub: qn(cap(pool.length, sub)), value: 'all', accent: true },
+    ...ys.map(y => ({ label: `${y} entrance exam`, sub: qn(cap(pool.filter(q => q.year === y).length, sub)), value: y })),
+    ...(none ? [{ label: 'Other questions (no year)', sub: qn(cap(none, sub)), value: 'none' }] : [])] });
   if (v != null) startExam(sub, v);
 }
 
@@ -149,7 +150,7 @@ async function startExam(sub, pick = 'all') {
   setAccent(false);
   if (paused()) return toast('Exams are paused right now.', 'error');
   const pool = visible().filter(q => q.subject === sub && (typeof pick === 'number' ? q.year === pick : pick === 'none' ? !q.year : true));
-  const e = await withLoading(async () => buildExam(pool, { sub, year: typeof pick === 'number' ? pick : null, examMinutes: mf(sub), stream: stream(), maxQuestions: bank.settings.maxQuestions, shuffleOptions: bank.settings.shuffleOptions, hideTimer: prefs().hideTimer }), { title: 'Preparing your exam', message: `Shuffling ${sub} questions and setting the clock…`, min: 1500 });
+  const e = await withLoading(async () => buildExam(pool, { sub, year: typeof pick === 'number' ? pick : null, examMinutes: mf(sub), stream: stream(), maxQuestions: questionsFor(sub), shuffleOptions: bank.settings.shuffleOptions, hideTimer: prefs().hideTimer }), { title: 'Preparing your exam', message: `Shuffling ${sub} questions and setting the clock…`, min: 1500 });
   if (!e) return toast('No questions right now.', 'error');
   e.pick = pick; ex = e; document.body.classList.add('in-exam'); paint();
 }
@@ -167,7 +168,7 @@ function startTick() {
 async function finish() {
   if (!ex?.live) return; ex.live = false; clearInterval(tick);
   const r = await withLoading(async () => score(ex, me.name), { title: 'Marking your answers', message: 'Counting your score…', min: 1800 });
-  put('sa_res', [...results(), r]); ex.done = r; lastEx = ex; ex = null; leaveExam(); showResult(r, lastEx);
+  put('sa_res', [...results(), r]); studentLog.add({ kind: 'exam', name: me.name, subject: r.sub, year: r.year, score: r.score, correct: r.c, total: r.t, device: deviceName() }); ex.done = r; lastEx = ex; ex = null; leaveExam(); showResult(r, lastEx);
 }
 function showResult(r, e) {
   const tier = tierOf(r.score);

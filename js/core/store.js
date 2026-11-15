@@ -1,7 +1,7 @@
 /* Data layer. Everything is saved in this browser (localStorage); students read the published questions.json.
    To move to a real server later, only this file needs to change. */
 import { get, put, del } from './storage.js';
-import { DEFAULT_EXAM_MINUTES, STREAMS } from '../config.js';
+import { DEFAULT_EXAM_MINUTES, STREAMS, STANDARD_Q } from '../config.js';
 import { sget } from './storage.js';
 import { remoteOn, isRemote, call, track, every, token } from './api.js';
 const role = () => sget('sa_role');
@@ -15,16 +15,19 @@ const minutes = v => Math.min(600, Math.max(5, Math.round(+v) || DEFAULT_EXAM_MI
 const clampN = (v, lo, hi, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
 /* Rules the owner sets. They are published inside questions.json, so every student gets them. */
-export const DEFAULT_SETTINGS = { examMinutes: DEFAULT_EXAM_MINUTES, subjectMinutes: {}, maxQuestions: 0, greatScore: 90, lowScore: 50, showExplanations: true, shuffleOptions: false, maintenance: false, announcement: { on: false, text: '', link: '' } };
+export const DEFAULT_SETTINGS = { examMinutes: DEFAULT_EXAM_MINUTES, subjectMinutes: {}, subjectQuestions: {}, maxQuestions: 0, greatScore: 90, lowScore: 50, showExplanations: true, shuffleOptions: false, maintenance: false, announcement: { on: false, text: '', link: '' } };
 export function normSettings(s = {}) {
   s = s && typeof s === 'object' ? s : {};
   const sm = {}; Object.entries(s.subjectMinutes || {}).forEach(([k, v]) => { const n = Math.round(+v); if (k && n >= 5 && n <= 600) sm[String(k).slice(0, 60)] = n; });
+  const sq = {}; Object.entries(s.subjectQuestions || {}).forEach(([k, v]) => { const n = Math.round(+v); if (k && n >= 1 && n <= 300) sq[String(k).slice(0, 60)] = n; });
   const great = clampN(s.greatScore, 51, 100, 90), low = clampN(s.lowScore, 1, great - 1, 50);
   const a = s.announcement || {};
-  return { examMinutes: minutes(s.examMinutes), subjectMinutes: sm, maxQuestions: clampN(s.maxQuestions, 0, 500, 0), greatScore: great, lowScore: low,
+  return { examMinutes: minutes(s.examMinutes), subjectMinutes: sm, subjectQuestions: sq, maxQuestions: clampN(s.maxQuestions, 0, 500, 0), greatScore: great, lowScore: low,
     showExplanations: s.showExplanations !== false, shuffleOptions: !!s.shuffleOptions, maintenance: !!s.maintenance,
     announcement: { on: !!a.on && !!String(a.text || '').trim(), text: String(a.text || '').slice(0, 200), link: /^(\/|https:\/\/)/.test(String(a.link || '')) ? String(a.link).slice(0, 300) : '' } };
 }
+/** How many questions one exam of this subject has: the owner's global cap, else the subject's number, else the real paper size. 0 = all. */
+export const questionsFor = sub => bank.settings.maxQuestions || bank.settings.subjectQuestions?.[sub] || STANDARD_Q[sub] || 0;
 export const minutesFor = sub => bank.settings.subjectMinutes?.[sub] || bank.settings.examMinutes;
 
 export const bank = { questions: [], settings: normSettings({}), rev: 0 };
@@ -52,9 +55,9 @@ export function watchBank(cb, ms = 12000) {
 export async function syncState() {
   if (!isRemote() || !token()) return false;
   const d = await call(role() === 'owner' ? 'owner/state' : 'teacher/state');
-  const before = JSON.stringify([get(RK, []), get(LK, []), get('sa_activity', [])]);
-  put(RK, d.requests || []); if (d.tlog) put(LK, d.tlog); if (d.activity) put('sa_activity', d.activity);
-  return before !== JSON.stringify([get(RK, []), get(LK, []), get('sa_activity', [])]);
+  const before = JSON.stringify([get(RK, []), get(LK, []), get('sa_activity', [])]), slogBefore = JSON.stringify(get(SK, []));
+  put(RK, d.requests || []); if (d.tlog) put(LK, d.tlog); if (d.activity) put('sa_activity', d.activity); if (d.slog) put(SK, d.slog);
+  return before !== JSON.stringify([get(RK, []), get(LK, []), get('sa_activity', [])]) || slogBefore !== JSON.stringify(get(SK, []));
 }
 export function watchState(cb, ms = 8000) { if (isRemote()) every(ms, async () => { if (await syncState()) cb(); }); }
 export const saveBank = () => {
@@ -112,7 +115,7 @@ export function importQuestions(parsed, mode = 'add') {
 export const exportBankJson = () => JSON.stringify({ settings: bank.settings, questions: bank.questions }, null, 1);
 
 /* ---- teacher requests (add / edit / delete wait for the owner to verify) ---- */
-const RK = 'sa_requests', LK = 'sa_teacher_log';
+const RK = 'sa_requests', LK = 'sa_teacher_log', SK = 'sa_student_log';
 export const requests = {
   all: () => get(RK, []),
   save(a) {
@@ -160,6 +163,17 @@ export const teacherLog = {
     if (isRemote()) return { id: 'server' };   /* the server records the sign-in itself, with the real IP */
     const a = this.all(); const full = { id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), ...e }; a.push(full); this.save(a); return full; },
   clear() { del(LK); if (isRemote()) track(call('owner/clear', { what: 'tlog' })); }
+};
+
+/* ---- student log: sign-ins and exam results (the server keeps it for the administrator; without a server it stays in this browser) ---- */
+export const studentLog = {
+  all: () => get(SK, []),
+  add(e) {
+    const full = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), ...e };
+    if (isRemote()) { call('student/log', e).catch(() => {}); return; }
+    const a = this.all(); a.push(full); put(SK, a.slice(-1500));
+  },
+  clear() { del(SK); if (isRemote()) track(call('owner/clear', { what: 'slog' })); }
 };
 
 /* ---- owner activity log (what the administrator did, and when) ---- */

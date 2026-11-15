@@ -1,10 +1,11 @@
 import { boot } from '../ui/layout.js';
 import { staff } from '../core/auth.js';
-import { bank, saveBank, requests, teacherLog, setExamMinutes, setSettings, activity, backupJson, restoreBackup, exportBankJson, parseQuestionFile, importQuestions, resetBankToPublished, loadBank, sane } from '../core/store.js';
+import { bank, saveBank, requests, teacherLog, studentLog, setExamMinutes, setSettings, activity, backupJson, restoreBackup, exportBankJson, parseQuestionFile, importQuestions, resetBankToPublished, loadBank, sane } from '../core/store.js';
 import { clearBan } from '../core/bans.js';
 import { remoteOn, isRemote, token, call } from '../core/api.js';
 import { syncState, watchState } from '../core/store.js';
 import { esc, clean, delegate, fmtDate, $ } from '../core/util.js';
+import { STANDARD_Q } from '../config.js';
 import { withLoading, confirmBox } from '../ui/loader.js';
 import { toast } from '../ui/toast.js';
 import { icon } from '../ui/icons.js';
@@ -29,7 +30,7 @@ function render() {
   <div class="tabs" id="tabs" role="tablist">
     <button role="tab" data-tab="overview" type="button">Overview</button>
     <button role="tab" data-tab="requests" type="button">Requests ${pend ? `<span class="count">${pend}</span>` : ''}</button>
-    <button role="tab" data-tab="teachers" type="button">Teachers &amp; devices</button>
+    <button role="tab" data-tab="teachers" type="button">Teachers &amp; students</button>
     <button role="tab" data-tab="questions" type="button">All questions</button>
     <button role="tab" data-tab="rules" type="button">Exam rules &amp; site</button>
     <button role="tab" data-tab="tools" type="button">Tools</button>
@@ -40,7 +41,7 @@ function render() {
   $('#panel').innerHTML = { overview, requests: requestsPanel, teachers, questions, rules, tools, activity: activityPanel, settings }[tab]();
   if ($('#qform')) bindForm();
 }
-delegate(app, 'click', '#tabs [data-tab]', (e, b) => { tab = b.dataset.tab; editing = null; adding = false; render(); });
+delegate(app, 'click', '#tabs [data-tab]', (e, b) => { tab = b.dataset.tab; editing = null; adding = false; render(); if (isRemote()) syncState().then(ch => { if (ch && !editing && !adding) render(); }).catch(() => {}); });
 const go = t => { tab = t; render(); };
 
 /* ---------- overview + analytics ---------- */
@@ -114,13 +115,34 @@ delegate(app, 'change', '#req-file', async e => {
 });
 
 /* ---------- teachers & devices ---------- */
+let who = 'teachers';
 function teachers() {
+  if (who === 'students') return studentsPanel();
   const log = teacherLog.all().slice().reverse();
   const byTeacher = {}; log.forEach(l => { const k = l.name + '|' + l.subject; (byTeacher[k] ??= { name: l.name, subject: l.subject, ips: new Set(), devs: new Set(), n: 0, last: l.at }).n++; byTeacher[k].ips.add(l.ip); byTeacher[k].devs.add(l.device); });
-  return `<div class="row between" style="margin-bottom:14px"><p class="muted">Every teacher sign-in: name, subject, IP address and device. Teachers are told this is recorded.</p><div class="row"><button class="btn btn-line btn-sm" id="log-csv" type="button" ${log.length ? '' : 'disabled'}>${icon('download')} Export CSV</button><button class="btn btn-line btn-sm" id="log-clear" type="button" ${log.length ? '' : 'disabled'}>${icon('trash')} Clear log</button></div></div>
+  return `${whoSwitch()}<div class="row between" style="margin-bottom:14px"><p class="muted">Every teacher sign-in: name, subject, IP address and device. Teachers are told this is recorded.</p><div class="row"><button class="btn btn-line btn-sm" id="log-csv" type="button" ${log.length ? '' : 'disabled'}>${icon('download')} Export CSV</button><button class="btn btn-line btn-sm" id="log-clear" type="button" ${log.length ? '' : 'disabled'}>${icon('trash')} Clear log</button></div></div>
   <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:10px">By teacher</h3><div class="table-wrap"><table class="table"><thead><tr><th>Teacher</th><th>Subject</th><th>Sign-ins</th><th>IP addresses</th><th>Devices</th></tr></thead><tbody>${Object.values(byTeacher).map(t => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.subject)}</td><td>${t.n}</td><td>${[...t.ips].map(esc).join('<br>')}</td><td>${[...t.devs].map(esc).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No teacher has signed in yet.</td></tr>'}</tbody></table></div></div>
   <div class="card"><h3 style="margin-bottom:10px">Sign-in log</h3><div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Teacher</th><th>Subject</th><th>IP address</th><th>Device</th><th>Screen · time zone</th></tr></thead><tbody>${log.map(l => `<tr><td>${fmtDate(l.at)}</td><td>${esc(l.name)}</td><td>${esc(l.subject)}</td><td><code>${esc(l.ip)}</code></td><td>${esc(l.device)}</td><td class="muted">${esc(l.screen || '')} · ${esc(l.tz || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Empty.</td></tr>'}</tbody></table></div></div>`;
 }
+const whoSwitch = () => `<div class="chip-row" style="margin-bottom:14px"><button type="button" class="chip ${who === 'teachers' ? 'on' : ''}" data-who="teachers">Teachers (${teacherLog.all().length})</button><button type="button" class="chip ${who === 'students' ? 'on' : ''}" data-who="students">Students (${studentLog.all().length})</button></div>`;
+delegate(app, 'click', '[data-who]', (e, b) => { who = b.dataset.who; render(); });
+function studentsPanel() {
+  const log = studentLog.all().slice().reverse(), exams = log.filter(l => l.kind === 'exam');
+  const by = {}; log.forEach(l => { const o = by[l.name] ??= { name: l.name, ins: 0, exams: 0, best: 0, last: l.at, ips: new Set(), devs: new Set() }; if (l.kind === 'exam') { o.exams++; o.best = Math.max(o.best, l.score || 0); } else o.ins++; o.ips.add(l.ip); o.devs.add(l.device); });
+  const people = Object.values(by).sort((a, b) => b.last - a.last);
+  return `${whoSwitch()}<div class="row between" style="margin-bottom:14px"><p class="muted">Every student sign-in and every finished exam: who, when, subject, score, device and IP address.${isRemote() ? '' : ' (No server: only this browser is listed.)'}</p><div class="row"><button class="btn btn-line btn-sm" id="slog-csv" type="button" ${log.length ? '' : 'disabled'}>${icon('download')} Export CSV</button><button class="btn btn-line btn-sm" id="slog-clear" type="button" ${log.length ? '' : 'disabled'}>${icon('trash')} Clear log</button></div></div>
+  <div class="grid g3" style="margin-bottom:14px"><div class="card stat-card"><b>${people.length}</b><span>students seen</span></div><div class="card stat-card"><b>${log.length - exams.length}</b><span>sign-ins</span></div><div class="card stat-card"><b>${exams.length}</b><span>exams finished</span></div></div>
+  <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:10px">By student</h3><div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Sign-ins</th><th>Exams</th><th>Best score</th><th>IP addresses</th><th>Devices</th></tr></thead><tbody>${people.slice(0, 200).map(t => `<tr><td><b>${esc(t.name)}</b></td><td>${t.ins}</td><td>${t.exams}</td><td>${t.exams ? t.best + '/100' : '–'}</td><td>${[...t.ips].map(esc).join('<br>')}</td><td>${[...t.devs].map(esc).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No student has signed in yet.</td></tr>'}</tbody></table></div></div>
+  <div class="card"><h3 style="margin-bottom:10px">Student log</h3><div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Student</th><th>What</th><th>IP address</th><th>Device</th></tr></thead><tbody>${log.slice(0, 300).map(l => `<tr><td>${fmtDate(l.at)}</td><td>${esc(l.name)}</td><td>${l.kind === 'exam' ? `Finished <b>${esc(l.subject)}</b>${l.year ? ' ' + esc(l.year) : ''}: <b>${l.score}/100</b> (${l.correct}/${l.total})` : 'Signed in'}</td><td><code>${esc(l.ip || '–')}</code></td><td>${esc(l.device?.label || l.device || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Empty.</td></tr>'}</tbody></table></div>${log.length > 300 ? '<p class="muted" style="margin-top:10px">Showing the newest 300. Export the CSV for all.</p>' : ''}</div>`;
+}
+delegate(app, 'click', '#slog-csv', () => {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  download('student-log.csv', ['When,Student,Event,Subject,Year,Score,Correct,Total,IP,Device', ...studentLog.all().map(l => [new Date(l.at).toISOString(), l.name, l.kind, l.subject, l.year, l.score, l.correct, l.total, l.ip, l.device?.label || l.device].map(q).join(','))].join('\n'), 'text/csv');
+});
+delegate(app, 'click', '#slog-clear', async () => {
+  if (!await confirmBox({ title: 'Clear the student log?', message: 'All recorded student sign-ins and exam results will be erased' + (isRemote() ? ' from the server.' : ' on this browser.'), ok: 'Clear log', danger: true })) return;
+  await withLoading(async () => { studentLog.clear(); log_('Cleared the student log'); }, { title: 'Clearing log', message: '', min: 800 }); render();
+});
 delegate(app, 'click', '#log-csv', () => {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   download('teacher-signins.csv', ['When,Teacher,Subject,IP,Device,Screen,TimeZone', ...teacherLog.all().map(l => [new Date(l.at).toISOString(), l.name, l.subject, l.ip, l.device, l.screen, l.tz].map(q).join(','))].join('\n'), 'text/csv');
@@ -192,7 +214,9 @@ function rules() {
       <label class="field"><span>Default minutes</span><input id="r-mins" type="number" min="5" max="600" class="input" value="${st.examMinutes}"></label>
       <div class="grid g2" style="gap:10px">${ss.map(s => `<label class="field" style="margin:0"><span>${esc(s)}</span><input data-sm="${esc(s)}" type="number" min="0" max="600" class="input" value="${st.subjectMinutes[s] || 0}"></label>`).join('')}</div></div>
     <div class="card"><h3>Exam rules</h3>
-      <label class="field"><span>Max questions per exam (0 = all available, up to 100)</span><input id="r-max" type="number" min="0" max="100" class="input" value="${st.maxQuestions}"></label>
+      <p class="muted" style="font-size:13.5px;margin-bottom:10px">Each exam uses a random set of questions from the bank, the size of a real ESSLCE paper, and is always scored out of 100. Leave a box empty to use the standard size.</p>
+      <div class="grid g2" style="gap:10px;margin-bottom:12px">${ss.map(s => `<label class="field" style="margin:0"><span>${esc(s)} questions <small class="muted">(standard ${STANDARD_Q[s] || 'all'})</small></span><input data-sq="${esc(s)}" type="number" min="0" max="300" class="input" value="${st.subjectQuestions[s] || ''}" placeholder="${STANDARD_Q[s] || 'all'}"></label>`).join('')}</div>
+      <label class="field"><span>Same number for every subject (0 = use the numbers above)</span><input id="r-max" type="number" min="0" max="300" class="input" value="${st.maxQuestions}"></label>
       <div class="grid g2" style="gap:10px"><label class="field"><span>Congratulations at or above</span><input id="r-great" type="number" min="1" max="100" class="input" value="${st.greatScore}"></label><label class="field"><span>Red “try again” below</span><input id="r-low" type="number" min="0" max="99" class="input" value="${st.lowScore}"></label></div>
       ${tg('r-exp', st.showExplanations, 'Show explanations in results', 'Students see why each answer is right.')}${tg('r-shuf', st.shuffleOptions, 'Shuffle answer choices', 'A, B, C, D order changes every exam.')}</div>
     <div class="card"><h3>Announcement banner</h3><p style="margin-bottom:12px">A bar shown at the top of every page.</p>
@@ -204,9 +228,10 @@ function rules() {
 }
 delegate(app, 'click', '#save-rules', async () => {
   const sm = {}; document.querySelectorAll('[data-sm]').forEach(i => { const v = Math.max(0, Math.min(600, +i.value || 0)); if (v) sm[i.dataset.sm] = v; });
+  const sq = {}; document.querySelectorAll('[data-sq]').forEach(i => { const v = Math.max(0, Math.min(300, +i.value || 0)); if (v) sq[i.dataset.sq] = v; });
   const g = +$('#r-great').value || 90, l = +$('#r-low').value || 0;
   if (l >= g) return toast('“Try again” score must be lower than the congratulations score.', 'error');
-  await withLoading(async () => { setSettings({ examMinutes: Math.max(5, Math.min(600, +$('#r-mins').value || 60)), subjectMinutes: sm, maxQuestions: Math.max(0, Math.min(100, +$('#r-max').value || 0)), greatScore: g, lowScore: l, showExplanations: $('#r-exp').checked, shuffleOptions: $('#r-shuf').checked, maintenance: $('#r-maint').checked, announcement: { on: $('#a-on').checked, text: $('#a-text').value.trim(), link: $('#a-link').value.trim() } }); log_('Saved exam rules & site settings'); }, { title: 'Saving settings', message: 'Updating exam rules…', min: 1000 });
+  await withLoading(async () => { setSettings({ examMinutes: Math.max(5, Math.min(600, +$('#r-mins').value || 60)), subjectMinutes: sm, subjectQuestions: sq, maxQuestions: Math.max(0, Math.min(300, +$('#r-max').value || 0)), greatScore: g, lowScore: l, showExplanations: $('#r-exp').checked, shuffleOptions: $('#r-shuf').checked, maintenance: $('#r-maint').checked, announcement: { on: $('#a-on').checked, text: $('#a-text').value.trim(), link: $('#a-link').value.trim() } }); log_('Saved exam rules & site settings'); }, { title: 'Saving settings', message: 'Updating exam rules…', min: 1000 });
   toast(isRemote() ? 'Settings saved and live.' : 'Settings saved. Export questions.json to publish them.', 'success'); render();
 });
 

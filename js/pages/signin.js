@@ -6,6 +6,8 @@ import { banLeft, banMsg, fail, reset } from '../core/bans.js';
 import { month } from '../core/util.js';
 import { withLoading } from '../ui/loader.js';
 import { toast } from '../ui/toast.js';
+import { studentLog } from '../core/store.js';
+import { deviceName } from '../core/device.js';
 
 redirectIfStudent();
 await boot({ nav: '' });
@@ -27,7 +29,7 @@ form.addEventListener('submit', async e => {
   const stored = MONTH_CODES[month()];
   const ok = await withLoading(() => stored ? check(code, stored) : false, { title: 'Checking your passcode', message: 'This takes a moment…' });
   if (ok) {
-    reset('stu'); startStudent(name);
+    reset('stu'); startStudent(name); studentLog.add({ kind: 'signin', name, device: deviceName() });
     toast('Signed in. Good luck!', 'success');
     await withLoading(async () => {}, { title: 'Opening your area', message: `Welcome, ${name.split(' ')[0]}.`, min: 900 });
     location.replace('/me.html');
